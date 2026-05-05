@@ -10,7 +10,6 @@ import * as bcrypt from 'bcrypt';
 export class AuthService {
   constructor(@InjectModel(User.name) private userModel: Model<User>, private jwtService: JwtService) {}
 
-  // INSCRIPTION
   async register(pseudo: string, login: string, pass: string) {
     const userExists = await this.userModel.findOne({ login });
     if (userExists) throw new BadRequestException('login.alreadyExist');
@@ -37,14 +36,35 @@ export class AuthService {
   }
 
   async login(login: string, pass: string) {
-    const user = await this.validateUser(login, pass);
+    const user = await this.userModel
+      .findOne({ login })
+      .populate('guild', 'name')
+      .exec();
+
     if (!user) return null;
 
-    const payload = { sub: user._id, login: user.login, role: user.role };
-    
-    return {
-      user: user,
-      access_token: this.jwtService.sign(payload),
+    const isMatch = await bcrypt.compare(pass, user.password);
+    if (!isMatch) return null;
+
+    const payload = {
+      login: user.login,
+      sub: user._id,
+      role: user.role
     };
+
+    return {
+      access_token: this.jwtService.sign(payload),
+      user: {
+        id: user._id,
+        pseudo: user.pseudo,
+        role: user.role,
+        guildName: user.guild ? (user.guild as any).name : null,
+        guildRank: user.guildRank || 'none'
+      }
+    };
+  }
+
+  async getAllUsers() {
+    return this.userModel.find().select('pseudo _id');
   }
 }
