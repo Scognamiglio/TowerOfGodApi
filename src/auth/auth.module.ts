@@ -5,6 +5,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { AuthService } from './auth.service';
+import { JwtStrategy } from './jwt.strategy';
 import { AuthController } from './auth.controller';
 import { User, UserSchema } from './schemas/user.schema';
 
@@ -23,7 +24,7 @@ import { User, UserSchema } from './schemas/user.schema';
       }),
     }),
   ],
-  providers: [AuthService],
+  providers: [AuthService, JwtStrategy],
   controllers: [AuthController],
   exports: [AuthService, PassportModule],
 })

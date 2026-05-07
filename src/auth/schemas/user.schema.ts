@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document } from 'mongoose';
+import { Document, Types } from 'mongoose';
 
 export enum UserRole {
   REGULAR = 'regular',
@@ -18,6 +18,12 @@ export class User extends Document {
 
   @Prop({ required: true })
   password!: string;
+
+  @Prop({ type: Types.ObjectId, ref: 'Guild', default: null })
+  guild!: Types.ObjectId | null;
+
+  @Prop({ default: 'none' })
+  guildRank!: string;
 
   @Prop({ type: String, enum: UserRole, default: UserRole.REGULAR })
   role!: UserRole;
