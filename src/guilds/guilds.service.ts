@@ -51,7 +51,7 @@ export class GuildsService {
         const newGuild = new this.guildModel({
             name: name,
             leader: leaderObjectId,
-            members: [leaderObjectId],
+            admins: [leaderObjectId],
         });
         const savedGuild = await newGuild.save();
 
@@ -150,17 +150,31 @@ export class GuildsService {
         };
     }
 
-    async requestToJoin(guildId: string, userId: string) {
-        const user = await this.userModel.findById(userId);
-        
-        if (!user) throw new BadRequestException('Utilisateur introuvable');
-        if (user.guild) throw new BadRequestException('Vous avez déjà une guilde');
-        
-        await this.guildModel.findByIdAndUpdate(guildId, {
-            $addToSet: { pendingRequests: new Types.ObjectId(userId) }
-        });
-        return { message: 'Demande envoyée' };
-    }
+async requestToJoin(guildId: string, userId: string) {
+    const userObjectId = new Types.ObjectId(userId);
+
+    const user = await this.userModel.findById(userId);
+    if (!user) throw new BadRequestException('Utilisateur introuvable');
+    if (user.guild) throw new BadRequestException('Vous avez déjà une guilde');
+
+
+    const cleanup = await this.guildModel.updateMany(
+        { pendingRequests: userObjectId },
+        { $pull: { pendingRequests: userObjectId } }
+    );
+
+    console.log(`Nettoyage terminé. Documents modifiés : ${cleanup.modifiedCount}`);
+
+    const updatedGuild = await this.guildModel.findByIdAndUpdate(
+        guildId,
+        { $addToSet: { pendingRequests: userObjectId } },
+        { new: true }
+    );
+
+    if (!updatedGuild) throw new BadRequestException('Guilde introuvable');
+
+    return { message: 'Demande envoyée' };
+}
 
     async leaveGuild(userId: string) {
         const user = await this.userModel.findById(userId);

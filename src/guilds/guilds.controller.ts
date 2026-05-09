@@ -59,6 +59,7 @@ export class GuildsController {
   @Post('join/:id')
   @UseGuards(AuthGuard('jwt'))
   join(@Param('id') guildId: string, @Req() req) {
+    console.log('Controller atteint !');
     return this.guildsService.requestToJoin(guildId, req.user.userId);
   }
 
