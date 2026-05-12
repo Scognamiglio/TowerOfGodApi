@@ -9,26 +9,27 @@ export class GuildsService {
     constructor(
         @InjectModel(Guild.name) private guildModel: Model<Guild>,
         @InjectModel(User.name) private userModel: Model<User>,
-    ) {}
+    ) { }
 
     private async getVerifiedGuild(targetId: string, actorId: string, mustBeLeader = false) {
         const targetUser = await this.userModel.findById(targetId);
         if (!targetUser || !targetUser.guild) {
-            throw new BadRequestException("La cible n'appartient à aucune guilde.");
+            throw new BadRequestException("TARGET_NOT_IN_GUILD");
         }
 
         const guild = await this.guildModel.findById(targetUser.guild);
-        if (!guild) throw new BadRequestException("Guilde introuvable.");
+        if (!guild) throw new BadRequestException("GUILD_NOT_FOUND");
 
         const isLeader = guild.leader.toString() === actorId;
-        const isAdmin = guild.admins?.some(a => a.toString() === actorId);
+        const actorUser = await this.userModel.findById(actorId);
+        const isAdmin = actorUser?.guild?.toString() === guild._id.toString() && actorUser?.guildRank === 'admin';
 
         if (mustBeLeader && !isLeader) {
-            throw new UnauthorizedException("Seul le leader de CETTE guilde peut faire ça.");
+            throw new UnauthorizedException("ONLY_LEADER_CAN_DO_THIS");
         }
 
         if (!isLeader && !isAdmin) {
-            throw new UnauthorizedException("Vous n'avez aucun droit de gestion sur la guilde de cette personne.");
+            throw new UnauthorizedException("NOT_ENOUGH_RIGHTS");
         }
 
         return guild;
@@ -41,17 +42,17 @@ export class GuildsService {
         const targetUser = await this.userModel.findById(leaderObjectId);
 
         if (!targetUser) {
-            throw new BadRequestException("L'utilisateur désigné comme leader n'existe pas.");
+            throw new BadRequestException("LEADER_NOT_FOUND");
         }
 
         if (targetUser.guild) {
-            throw new BadRequestException("Ce leader appartient déjà à une famille/guilde.");
+            throw new BadRequestException("LEADER_ALREADY_IN_GUILD");
         }
 
         const newGuild = new this.guildModel({
             name: name,
             leader: leaderObjectId,
-            admins: [leaderObjectId],
+            members: [leaderObjectId],
         });
         const savedGuild = await newGuild.save();
 
@@ -66,9 +67,9 @@ export class GuildsService {
 
     async getMembers(userId: string) {
         const user = await this.userModel.findById(userId);
-        
+
         if (!user || !user.guild) {
-            throw new BadRequestException("Vous n'appartenez à aucune guilde.");
+            throw new BadRequestException("USER_NOT_IN_GUILD");
         }
 
         const guild = await this.guildModel
@@ -77,7 +78,7 @@ export class GuildsService {
             .populate('leader', 'pseudo');
 
         if (!guild) {
-            throw new BadRequestException("Guilde introuvable.");
+            throw new BadRequestException("GUILD_NOT_FOUND");
         }
 
         return {
@@ -133,15 +134,15 @@ export class GuildsService {
     }
 
     async getPendingRequests(userId: string) {
-        const guild = await this.guildModel.findOne({
-            $or: [
-                { leader: new Types.ObjectId(userId) },
-                { admins: new Types.ObjectId(userId) }
-            ]
-        }).populate('pendingRequests', 'pseudo _id');
+        const user = await this.userModel.findById(userId);
+        if (!user || !user.guild || (user.guildRank !== 'leader' && user.guildRank !== 'admin')) {
+            throw new UnauthorizedException("NOT_ENOUGH_RIGHTS");
+        }
+
+        const guild = await this.guildModel.findById(user.guild).populate('pendingRequests', 'pseudo _id');
 
         if (!guild) {
-            throw new UnauthorizedException("Vous n'êtes ni admin ni leader d'une guilde.");
+            throw new UnauthorizedException("NOT_ENOUGH_RIGHTS");
         }
 
         return {
@@ -150,123 +151,129 @@ export class GuildsService {
         };
     }
 
-async requestToJoin(guildId: string, userId: string) {
-    const userObjectId = new Types.ObjectId(userId);
+    async requestToJoin(guildId: string, userId: string) {
+        const userObjectId = new Types.ObjectId(userId);
 
-    const user = await this.userModel.findById(userId);
-    if (!user) throw new BadRequestException('Utilisateur introuvable');
-    if (user.guild) throw new BadRequestException('Vous avez déjà une guilde');
+        const user = await this.userModel.findById(userId);
+        if (!user) throw new BadRequestException('USER_NOT_FOUND');
+        if (user.guild) throw new BadRequestException('USER_ALREADY_IN_GUILD');
 
 
-    const cleanup = await this.guildModel.updateMany(
-        { pendingRequests: userObjectId },
-        { $pull: { pendingRequests: userObjectId } }
-    );
+        const cleanup = await this.guildModel.updateMany(
+            { pendingRequests: userObjectId },
+            { $pull: { pendingRequests: userObjectId } }
+        );
 
-    console.log(`Nettoyage terminé. Documents modifiés : ${cleanup.modifiedCount}`);
+        console.log(`Nettoyage terminé. Documents modifiés : ${cleanup.modifiedCount}`);
 
-    const updatedGuild = await this.guildModel.findByIdAndUpdate(
-        guildId,
-        { $addToSet: { pendingRequests: userObjectId } },
-        { new: true }
-    );
+        const updatedGuild = await this.guildModel.findByIdAndUpdate(
+            guildId,
+            { $addToSet: { pendingRequests: userObjectId } },
+            { new: true }
+        );
 
-    if (!updatedGuild) throw new BadRequestException('Guilde introuvable');
+        if (!updatedGuild) throw new BadRequestException('GUILD_NOT_FOUND');
 
-    return { message: 'Demande envoyée' };
-}
+        return { message: 'REQUEST_SENT' };
+    }
 
     async leaveGuild(userId: string) {
         const user = await this.userModel.findById(userId);
-        
-        if (!user || !user.guild) throw new BadRequestException('Aucune guilde à quitter');
-        
+
+        if (!user || !user.guild) throw new BadRequestException('NO_GUILD_TO_LEAVE');
+
         const guild = await this.guildModel.findById(user.guild);
-        if (!guild) throw new BadRequestException('Guilde introuvable');
+        if (!guild) throw new BadRequestException('GUILD_NOT_FOUND');
 
         if (guild.leader.toString() === userId) {
-            throw new BadRequestException('Un leader ne peut pas quitter. Transférez le lead d’abord.');
+            throw new BadRequestException('LEADER_CANNOT_LEAVE');
         }
 
         await this.guildModel.findByIdAndUpdate(user.guild, {
-            $pull: { members: user._id, admins: user._id }
+            $pull: { members: user._id }
         });
-        
+
         await this.userModel.findByIdAndUpdate(userId, { guild: null, role: 'regular', guildRank: 'none' });
-        return { message: 'Guilde quittée' };
+        return { message: 'GUILD_LEFT' };
     }
 
-    async acceptMember(targetId: string, actorId: string) {
-        const guild = await this.guildModel.findOne({
-            $or: [{ leader: new Types.ObjectId(actorId) }, { admins: new Types.ObjectId(actorId) }]
-        });
+    async acceptMember(targetId: string, act: string, actorId: string) {
+        const actor = await this.userModel.findById(actorId);
+        if (!actor || !actor.guild || (actor.guildRank !== 'leader' && actor.guildRank !== 'admin')) {
+            throw new UnauthorizedException("NOT_ENOUGH_RIGHTS");
+        }
 
-        if (!guild) throw new UnauthorizedException("Droits de gestion insuffisants.");
+        const guild = await this.guildModel.findById(actor.guild);
+
+        if (!guild) throw new UnauthorizedException("NOT_ENOUGH_RIGHTS");
 
         const isPending = guild.pendingRequests.some(id => id.toString() === targetId);
-        if (!isPending) throw new BadRequestException("Ce joueur n'a pas postulé.");
+        if (!isPending) throw new BadRequestException("PLAYER_NOT_PENDING");
 
-        await this.guildModel.findByIdAndUpdate(guild._id, {
-            $pull: { pendingRequests: new Types.ObjectId(targetId) },
-            $addToSet: { members: new Types.ObjectId(targetId) }
-        });
+        const updateQuery: any = { $pull: { pendingRequests: new Types.ObjectId(targetId) } };
+        if (act === 'accepted') {
+            updateQuery.$addToSet = { members: new Types.ObjectId(targetId) };
+        }
 
-        await this.userModel.findByIdAndUpdate(targetId, {
-            guild: guild._id,
-            role: 'regular',
-            guildRank: 'member'
-        });
+        await this.guildModel.findByIdAndUpdate(guild._id, updateQuery);
 
-        return { message: `Joueur accepté dans ${guild.name}` };
+        if (act === 'accepted') {
+            await this.userModel.findByIdAndUpdate(targetId, {
+                guild: guild._id,
+                role: 'regular',
+                guildRank: 'member'
+            });
+        }
+
+        return { message: act === 'accepted' ? 'PLAYER_ACCEPTED' : 'PLAYER_REFUSED' };
     }
 
     async changeRole(targetId: string, role: 'admin' | 'member', actorId: string) {
         const guild = await this.getVerifiedGuild(targetId, actorId, true);
 
         if (role === 'admin') {
-            await this.guildModel.findByIdAndUpdate(guild._id, { $addToSet: { admins: new Types.ObjectId(targetId) } });
             await this.userModel.findByIdAndUpdate(targetId, { guildRank: 'admin' });
         } else {
-            await this.guildModel.findByIdAndUpdate(guild._id, { $pull: { admins: new Types.ObjectId(targetId) } });
             await this.userModel.findByIdAndUpdate(targetId, { guildRank: 'member' });
         }
-        return { message: `Rang de ${targetId} mis à jour : ${role}` };
+        return { message: 'ROLE_UPDATED' };
     }
 
     async transferLead(newLeaderId: string, actorId: string) {
+        if (newLeaderId === actorId) throw new BadRequestException('ALREADY_LEADER');
         const guild = await this.getVerifiedGuild(newLeaderId, actorId, true);
 
         await this.userModel.findByIdAndUpdate(actorId, { role: 'regular', guildRank: 'member' });
         await this.userModel.findByIdAndUpdate(newLeaderId, { role: 'headFamily', guildRank: 'leader' });
-        
-        await this.guildModel.findByIdAndUpdate(guild._id, { 
-            leader: new Types.ObjectId(newLeaderId),
-            $pull: { admins: new Types.ObjectId(newLeaderId) } 
+
+        await this.guildModel.findByIdAndUpdate(guild._id, {
+            leader: new Types.ObjectId(newLeaderId)
         });
-        
-        return { message: 'Leadership transféré avec succès.' };
+
+        return { message: 'LEADERSHIP_TRANSFERRED' };
     }
 
     async excludeMember(targetId: string, actorId: string) {
         const guild = await this.getVerifiedGuild(targetId, actorId, false);
 
         if (targetId === guild.leader.toString()) {
-            throw new BadRequestException("Impossible d'exclure le leader.");
+            throw new BadRequestException("CANNOT_EXCLUDE_LEADER");
         }
 
-        const targetIsAdmin = guild.admins?.some(a => a.toString() === targetId);
+        const targetUser = await this.userModel.findById(targetId);
+        const targetIsAdmin = targetUser?.guildRank === 'admin';
         const actorIsLeader = guild.leader.toString() === actorId;
-        
+
         if (targetIsAdmin && !actorIsLeader) {
-            throw new UnauthorizedException("Un admin ne peut pas exclure un autre admin.");
+            throw new UnauthorizedException("ADMIN_CANNOT_EXCLUDE_ADMIN");
         }
 
         await this.guildModel.findByIdAndUpdate(guild._id, {
-            $pull: { members: new Types.ObjectId(targetId), admins: new Types.ObjectId(targetId) }
+            $pull: { members: new Types.ObjectId(targetId) }
         });
 
         await this.userModel.findByIdAndUpdate(targetId, { guild: null, role: 'regular', guildRank: 'none' });
-        
-        return { message: 'Joueur exclu de la guilde.' };
+
+        return { message: 'PLAYER_EXCLUDED' };
     }
 }

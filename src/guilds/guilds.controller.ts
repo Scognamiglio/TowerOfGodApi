@@ -1,22 +1,22 @@
-import { 
-  Controller, 
-  Post, 
+import {
+  Controller,
+  Post,
   Get,
   Patch,
   Delete,
   Param,
   Query,
-  Body, 
-  UseGuards, 
-  Req, 
-  BadRequestException 
+  Body,
+  UseGuards,
+  Req,
+  BadRequestException
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { GuildsService } from './guilds.service';
 
 @Controller('guilds')
 export class GuildsController {
-  constructor(private readonly guildsService: GuildsService) {}
+  constructor(private readonly guildsService: GuildsService) { }
 
   @Post('create')
   @UseGuards(AuthGuard('jwt'))
@@ -59,14 +59,13 @@ export class GuildsController {
   @Post('join/:id')
   @UseGuards(AuthGuard('jwt'))
   join(@Param('id') guildId: string, @Req() req) {
-    console.log('Controller atteint !');
     return this.guildsService.requestToJoin(guildId, req.user.userId);
   }
 
   @Post('accept')
   @UseGuards(AuthGuard('jwt'))
-  accept(@Body('targetId') tId: string, @Req() req) {
-    return this.guildsService.acceptMember(tId, req.user.userId);
+  accept(@Body('targetId') tId: string, @Body('act') act: string, @Req() req) {
+    return this.guildsService.acceptMember(tId, act, req.user.userId);
   }
 
   @Patch('role')

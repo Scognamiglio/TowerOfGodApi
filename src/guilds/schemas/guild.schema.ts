@@ -10,9 +10,6 @@ export class Guild extends Document {
   leader!: Types.ObjectId;
 
   @Prop({ type: [{ type: Types.ObjectId, ref: 'User' }] })
-  admins!: Types.ObjectId[];
-
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'User' }] })
   members!: Types.ObjectId[];
 
   @Prop({ type: [{ type: Types.ObjectId, ref: 'User' }] })
