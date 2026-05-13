@@ -3,6 +3,8 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AuthModule } from './auth/auth.module'
 import { GuildsModule } from './guilds/guilds.module'
+import { BossModule } from './boss/boss.module'
+import { TeamsModule } from './teams/teams.module'
 
 @Module({
   imports: [
@@ -17,7 +19,7 @@ import { GuildsModule } from './guilds/guilds.module'
         family: 4
       }),
     }),
-    AuthModule, GuildsModule
+    AuthModule, GuildsModule, TeamsModule, BossModule
   ],
 })
 export class AppModule {}
