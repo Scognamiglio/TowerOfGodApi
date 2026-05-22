@@ -8,6 +8,7 @@ import { AuthService } from './auth.service';
 import { JwtStrategy } from './jwt.strategy';
 import { AuthController } from './auth.controller';
 import { User, UserSchema } from './schemas/user.schema';
+import { RolesGuard } from './roles.guard';
 
 @Module({
   imports: [
@@ -24,8 +25,8 @@ import { User, UserSchema } from './schemas/user.schema';
       }),
     }),
   ],
-  providers: [AuthService, JwtStrategy],
+  providers: [AuthService, JwtStrategy, RolesGuard],
   controllers: [AuthController],
-  exports: [AuthService, PassportModule],
+  exports: [AuthService, PassportModule, RolesGuard],
 })
 export class AuthModule {}
