@@ -163,6 +163,90 @@ export class BossService {
     return this.getBestRecordsByOccurence(match);
   }
 
+  async getBossFilters(bossId: string) {
+    if (!Types.ObjectId.isValid(bossId)) {
+      throw new BadRequestException('BOSS_ID_INVALID');
+    }
+
+    const boss = await this.bossModel.findById(bossId);
+
+    if (!boss) {
+      throw new NotFoundException('BOSS_NOT_FOUND');
+    }
+
+    const [filters] = await this.bossRecordModel.aggregate([
+      { $match: { boss: new Types.ObjectId(bossId) } },
+      {
+        $facet: {
+          tags: [
+            { $unwind: '$tags' },
+            {
+              $group: {
+                _id: '$tags',
+                count: { $sum: 1 },
+              },
+            },
+            {
+              $project: {
+                _id: 0,
+                tag: '$_id',
+                count: 1,
+              },
+            },
+            { $sort: { tag: 1 } },
+          ],
+          occurences: [
+            {
+              $group: {
+                _id: '$occurence',
+                count: { $sum: 1 },
+              },
+            },
+            {
+              $project: {
+                _id: 0,
+                occurence: '$_id',
+                count: 1,
+              },
+            },
+            { $sort: { occurence: 1 } },
+          ],
+          teams: [
+            { $unwind: '$teams' },
+            {
+              $group: {
+                _id: '$teams',
+                count: { $sum: 1 },
+              },
+            },
+            {
+              $lookup: {
+                from: 'teams',
+                localField: '_id',
+                foreignField: '_id',
+                as: 'team',
+              },
+            },
+            {
+              $project: {
+                _id: 0,
+                team: { $arrayElemAt: ['$team', 0] },
+                count: 1,
+              },
+            },
+            { $sort: { count: -1 } },
+          ],
+        },
+      },
+    ]);
+
+    return {
+      tags: filters?.tags ?? [],
+      occurences: filters?.occurences ?? [],
+      teams: filters?.teams ?? [],
+    };
+  }
+
   async findMine(userId: string) {
     return this.bossRecordModel
       .find({ user: new Types.ObjectId(userId) })

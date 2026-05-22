@@ -78,6 +78,11 @@ export class BossController {
     return this.bossService.getStats({ bossId, occurence, teamId, tag });
   }
 
+  @Get(':id/filters')
+  async getBossFilters(@Param('id') bossId: string) {
+    return this.bossService.getBossFilters(bossId);
+  }
+
   @Get('results')
   @UseGuards(AuthGuard('jwt'))
   async findMine(@Req() req: any) {

@@ -87,6 +87,14 @@ export class TeamsService {
   }
 
   async findMine(userId: string) {
+    return this.findForUser(userId);
+  }
+
+  async findForUser(userId: string) {
+    if (!Types.ObjectId.isValid(userId)) {
+      throw new BadRequestException('USER_ID_INVALID');
+    }
+
     return this.teamModel
       .find({ user: new Types.ObjectId(userId) })
       .sort({ createdAt: -1 })
